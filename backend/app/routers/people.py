@@ -1,7 +1,12 @@
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.models import PersonModel
 
 router = APIRouter(tags=["Pessoas"])
 
@@ -9,6 +14,8 @@ Role = Literal["funcionario", "administrador"]
 
 
 class Person(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     name: str = Field(min_length=2, max_length=80)
     role: Role
@@ -24,28 +31,26 @@ class PersonStatusUpdate(BaseModel):
     active: bool
 
 
-people = [
-    Person(id=1, name="Ana Souza", role="funcionario", active=True),
-    Person(id=2, name="Bruno Lima", role="funcionario", active=True),
-    Person(id=3, name="Carla Mendes", role="administrador", active=True),
-]
-
-
 @router.get("/people", response_model=list[Person])
-def list_people():
-    return people
+def list_people(db: Session = Depends(get_db)):
+    query = select(PersonModel).order_by(PersonModel.id)
+    return db.scalars(query).all()
 
 
 @router.get("/people/{person_id}", response_model=Person)
-def get_person(person_id: int):
-    for person in people:
-        if person.id == person_id:
-            return person
+def get_person(
+    person_id: int,
+    db: Session = Depends(get_db),
+):
+    person = db.get(PersonModel, person_id)
 
-    raise HTTPException(
-        status_code=404,
-        detail="Pessoa não encontrada",
-    )
+    if person is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Pessoa não encontrada",
+        )
+
+    return person
 
 
 @router.post(
@@ -53,31 +58,39 @@ def get_person(person_id: int):
     response_model=Person,
     status_code=status.HTTP_201_CREATED,
 )
-def create_person(person_data: PersonCreate):
-    next_id = max(person.id for person in people) + 1
-
-    new_person = Person(
-        id=next_id,
+def create_person(
+    person_data: PersonCreate,
+    db: Session = Depends(get_db),
+):
+    person = PersonModel(
         name=person_data.name,
         role=person_data.role,
         active=True,
     )
 
-    people.append(new_person)
-    return new_person
+    db.add(person)
+    db.commit()
+    db.refresh(person)
+
+    return person
 
 
 @router.patch("/people/{person_id}/status", response_model=Person)
 def update_person_status(
     person_id: int,
     status_data: PersonStatusUpdate,
+    db: Session = Depends(get_db),
 ):
-    for person in people:
-        if person.id == person_id:
-            person.active = status_data.active
-            return person
+    person = db.get(PersonModel, person_id)
 
-    raise HTTPException(
-        status_code=404,
-        detail="Pessoa não encontrada",
-    )
+    if person is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Pessoa não encontrada",
+        )
+
+    person.active = status_data.active
+    db.commit()
+    db.refresh(person)
+
+    return person

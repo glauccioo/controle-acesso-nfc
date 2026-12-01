@@ -3,6 +3,7 @@ import os
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL
+from sqlalchemy.orm import DeclarativeBase, Session
 
 load_dotenv()
 
@@ -16,6 +17,16 @@ database_url = URL.create(
 )
 
 engine = create_engine(database_url, pool_pre_ping=True)
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+def get_db():
+    with Session(engine) as session:
+        yield session
+
 
 def check_db_connection():
     with engine.connect() as connection:
