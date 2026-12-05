@@ -5,6 +5,9 @@ from fastapi import FastAPI
 from app.database import Base, check_db_connection, engine
 from app.models import PersonModel
 from app.routers.people import router as people_router
+from app.models import NfcCardModel, PersonModel
+from app.routers.cards import router as cards_router
+
 
 
 @asynccontextmanager
@@ -19,6 +22,8 @@ app = FastAPI(
 )
 
 app.include_router(people_router)
+app.include_router(people_router)
+app.include_router(cards_router)
 
 
 @app.get("/health")
